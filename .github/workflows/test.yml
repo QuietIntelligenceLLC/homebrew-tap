@@ -67,6 +67,13 @@ jobs:
         shell: pwsh
         timeout-minutes: 8
         run: |
+          # An entry from Microsoft's catalog counts as trusted (UpdateInstallerFileMotwIfApplicable in winget-cli). One from a local file does not, and
+          # then SmartScreen waits for a click, which nobody makes here. So SmartScreen is off on this test machine.
+          New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name EnableSmartScreen -Type DWord -Value 0 -Force | Out-Null
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -Type String -Value Off -Force | Out-Null
+          New-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations' -Force | Out-Null
+          New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations' -Name ModRiskFileTypes -Type String -Value '.exe;.msi' -Force | Out-Null
           winget install --manifest $env:DIR --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --verbose-logs
           if ($LASTEXITCODE -ne 0) { throw "install gave $LASTEXITCODE" }
       - name: Read what is there
@@ -91,7 +98,19 @@ jobs:
           "PASSED: validated, installed, checked and removed"
       - name: What was open when a step stopped
         if: failure() || cancelled()
-        shell: pwsh
+        shell: powershell
         run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $box = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $pic = New-Object System.Drawing.Bitmap $box.Width, $box.Height
+          [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen($box.Location, [System.Drawing.Point]::Empty, $box.Size)
+          $pic.Save("$env:GITHUB_WORKSPACE\desktop.png")
+          Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle -AutoSize -Wrap
           Get-CimInstance Win32_Process | Where-Object { $_.Name -match "winget|Whisperer|AppInstaller|Un_|smartscreen|WindowsPackageManager" } | Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap
           Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 2 | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with:
+          name: desktop
+          path: desktop.png
+          retention-days: 3
