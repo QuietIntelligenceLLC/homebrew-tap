@@ -1,0 +1,77 @@
+name: test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with Homebrew, read what is there, remove it
+        run: |
+          set -euo pipefail
+          tap="$(brew --repository)/Library/Taps/quietintelligencellc/homebrew-tap"
+          mkdir -p "$(dirname "$tap")" && cp -R "$GITHUB_WORKSPACE" "$tap"
+          brew trust quietintelligencellc/tap || true
+          name=quietintelligencellc/tap/interviewwhisperer
+          brew style --cask "$name"
+          brew audit --cask --online "$name"
+          brew livecheck --cask "$name"
+          brew install --cask "$name"
+          app=/Applications/InterviewWhisperer.app
+          want="$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/interviewwhisperer.rb)"
+          got="$(defaults read "$app/Contents/Info" CFBundleShortVersionString)"
+          echo "installed version: $got, the cask says: $want"
+          test "$got" = "$want"
+          codesign --verify --deep --strict "$app" && echo "the signature is valid"
+          spctl --assess --type execute --verbose "$app"
+          xcrun stapler validate "$app"
+          brew uninstall --cask "$name"
+          test ! -e "$app" && echo "PASSED: installed, checked and removed"
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get winget
+        shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -Force | Out-Null
+            Install-Module -Name Microsoft.WinGet.Client -Force -Repository PSGallery | Out-Null
+            Repair-WinGetPackageManager -AllUsers
+          }
+          winget --version
+      - name: Validate, install, read what is there, remove it
+        shell: pwsh
+        run: |
+          $dir = (Get-ChildItem -Recurse -Filter *.installer.yaml winget | Select-Object -First 1).DirectoryName
+          $want = Split-Path $dir -Leaf
+          winget validate --manifest $dir --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "validate gave $LASTEXITCODE" }
+          winget settings --enable LocalManifestFiles
+          winget install --manifest $dir --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "install gave $LASTEXITCODE" }
+          $code = (Select-String -Path "$dir\*.installer.yaml" -Pattern '^ProductCode: (.+)$').Matches[0].Groups[1].Value
+          $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$code"
+          $key | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString, QuietUninstallString
+          if ($key.DisplayVersion -ne $want) { throw "installed $($key.DisplayVersion), the entry says $want" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter InterviewWhisperer.exe | Select-Object -First 1
+          if (-not $exe) { throw "no program was installed" }
+          "program: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
+          "running after the install: $(@(Get-Process InterviewWhisperer -ErrorAction SilentlyContinue).Count)"
+          winget list --name InterviewWhisperer --disable-interactivity
+          $scan = Get-MpComputerStatus -ErrorAction SilentlyContinue
+          "Defender: service $($scan.AMServiceEnabled), signatures of $($scan.AntivirusSignatureLastUpdated)"
+          winget uninstall --product-code $code --silent --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "uninstall gave $LASTEXITCODE" }
+          Start-Sleep 5
+          if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$code") { throw "the entry of the app is still there" }
+          "PASSED: validated, installed, checked and removed"
