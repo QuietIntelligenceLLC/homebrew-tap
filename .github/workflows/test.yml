@@ -52,29 +52,46 @@ jobs:
           Get-ChildItem wg\parts\x64 -Include *.appx, *.msix -Recurse | ForEach-Object { Add-AppxPackage $_.FullName -ErrorAction Continue }
           Add-AppxPackage wg\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle -ForceApplicationShutdown
           winget --version
-      - name: Validate, install, read what is there, remove it
+      - name: Validate the entry
         shell: pwsh
+        timeout-minutes: 3
         run: |
           $dir = (Get-ChildItem -Recurse -Filter *.installer.yaml winget | Select-Object -First 1).DirectoryName
-          $want = Split-Path $dir -Leaf
+          "DIR=$dir" >> $env:GITHUB_ENV
+          "WANT=$(Split-Path $dir -Leaf)" >> $env:GITHUB_ENV
+          "CODE=$((Select-String -Path "$dir\*.installer.yaml" -Pattern '^ProductCode: (.+)$').Matches[0].Groups[1].Value)" >> $env:GITHUB_ENV
           winget validate --manifest $dir --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw "validate gave $LASTEXITCODE" }
           winget settings --enable LocalManifestFiles
-          winget install --manifest $dir --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+      - name: Install it with winget
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          winget install --manifest $env:DIR --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --verbose-logs
           if ($LASTEXITCODE -ne 0) { throw "install gave $LASTEXITCODE" }
-          $code = (Select-String -Path "$dir\*.installer.yaml" -Pattern '^ProductCode: (.+)$').Matches[0].Groups[1].Value
-          $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$code"
+      - name: Read what is there
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:CODE"
           $key | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString, QuietUninstallString
-          if ($key.DisplayVersion -ne $want) { throw "installed $($key.DisplayVersion), the entry says $want" }
+          if ($key.DisplayVersion -ne $env:WANT) { throw "installed $($key.DisplayVersion), the entry says $env:WANT" }
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter InterviewWhisperer.exe | Select-Object -First 1
           if (-not $exe) { throw "no program was installed" }
           "program: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
           "running after the install: $(@(Get-Process InterviewWhisperer -ErrorAction SilentlyContinue).Count)"
-          winget list --name InterviewWhisperer --disable-interactivity
-          $scan = Get-MpComputerStatus -ErrorAction SilentlyContinue
-          "Defender: service $($scan.AMServiceEnabled), signatures of $($scan.AntivirusSignatureLastUpdated)"
-          winget uninstall --product-code $code --silent --disable-interactivity
+      - name: Remove it
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          winget uninstall --product-code $env:CODE --silent --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw "uninstall gave $LASTEXITCODE" }
           Start-Sleep 5
-          if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$code") { throw "the entry of the app is still there" }
+          if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$env:CODE") { throw "the entry of the app is still there" }
           "PASSED: validated, installed, checked and removed"
+      - name: What was open when a step stopped
+        if: failure() || cancelled()
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -match "winget|Whisperer|AppInstaller|Un_|smartscreen|WindowsPackageManager" } | Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 2 | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }

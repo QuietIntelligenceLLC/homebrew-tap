@@ -2,8 +2,7 @@ cask "interviewwhisperer" do
   version "1.0.75"
   sha256 "0670bcfbee04bdaa78e85d57182b3bb90f1ed4a474006a4a6bf895eb67264ccf"
 
-  url "https://github.com/QuietIntelligenceLLC/iw-downloads/releases/download/v#{version}/InterviewWhisperer-#{version}-arm64.dmg",
-      verified: "github.com/QuietIntelligenceLLC/iw-downloads/"
+  url "https://github.com/QuietIntelligenceLLC/iw-downloads/releases/download/v#{version}/InterviewWhisperer-#{version}-arm64.dmg"
   name "InterviewWhisperer"
   desc "AI interview assistant with live answers from your own resume"
   homepage "https://interviewwhisperer.app/mac"
