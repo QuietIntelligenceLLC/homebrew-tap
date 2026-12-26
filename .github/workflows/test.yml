@@ -41,10 +41,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Get the newest winget
-        shell: pwsh
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          Install-Module -Name Microsoft.WinGet.Client -Force -Repository PSGallery | Out-Null
-          Repair-WinGetPackageManager -AllUsers -Latest -Force
+          $ProgressPreference = "SilentlyContinue"
+          gh release download --repo microsoft/winget-cli --pattern "DesktopAppInstaller_Dependencies.zip" --pattern "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" --dir wg
+          if ($LASTEXITCODE -ne 0) { throw "the download of winget gave $LASTEXITCODE" }
+          Expand-Archive wg\DesktopAppInstaller_Dependencies.zip wg\parts
+          Get-ChildItem wg\parts\x64 -Include *.appx, *.msix -Recurse | ForEach-Object { Add-AppxPackage $_.FullName -ErrorAction Continue }
+          Add-AppxPackage wg\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle -ForceApplicationShutdown
           winget --version
       - name: Validate, install, read what is there, remove it
         shell: pwsh
