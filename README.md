@@ -20,8 +20,18 @@ brew uninstall --cask --zap interviewwhisperer
 
 ## Windows (10 version 2004 or newer, or 11, 64-bit, beta)
 
-The entry for Microsoft's `winget` is in [`winget/`](winget). Until Microsoft has it in its catalog, get the installer from
-[interviewwhisperer.app/windows](https://interviewwhisperer.app/windows?utm_source=github&utm_medium=tap).
+```sh
+winget install QuietIntelligence.InterviewWhisperer -s winget
+```
+
+The app is in Microsoft's own `winget` catalog. Open Terminal, paste the line, and then open InterviewWhisperer from the Start menu. It updates itself
+after that. The three files of the entry are in [`winget/`](winget). Rather an installer? [interviewwhisperer.app/windows](https://interviewwhisperer.app/windows?utm_source=github&utm_medium=tap).
+
+To remove it:
+
+```sh
+winget uninstall QuietIntelligence.InterviewWhisperer
+```
 
 ## No install at all
 
@@ -31,5 +41,5 @@ It also runs in a browser, on a phone too: [interviewwhisperer.app/live](https:/
 
 Some employers and interview platforms don't allow help from an AI. [Read the rules of your interview first](https://interviewwhisperer.app/chatgpt-during-an-interview?utm_source=github&utm_medium=tap).
 
-The two tests in [`.github/workflows`](.github/workflows/test.yml) install the app with Homebrew on a Mac and with `winget` on Windows after each change,
+The tests in [`.github/workflows`](.github/workflows/test.yml) install the app with Homebrew on a Mac and with `winget` on Windows after each change,
 read what was installed, and remove it.

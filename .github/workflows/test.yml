@@ -114,3 +114,38 @@ jobs:
           name: desktop
           path: desktop.png
           retention-days: 3
+
+  windows-catalog:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Get the newest winget
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          gh release download --repo microsoft/winget-cli --pattern "DesktopAppInstaller_Dependencies.zip" --pattern "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" --dir wg
+          if ($LASTEXITCODE -ne 0) { throw "the download of winget gave $LASTEXITCODE" }
+          Expand-Archive wg\DesktopAppInstaller_Dependencies.zip wg\parts
+          Get-ChildItem wg\parts\x64 -Include *.appx, *.msix -Recurse | ForEach-Object { Add-AppxPackage $_.FullName -ErrorAction Continue }
+          Add-AppxPackage wg\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle -ForceApplicationShutdown
+          winget --version
+      - name: Install it from Microsoft's catalog with the line of our site, SmartScreen as it is
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          winget install QuietIntelligence.InterviewWhisperer -s winget --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "install gave $LASTEXITCODE" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter InterviewWhisperer.exe | Select-Object -First 1
+          if (-not $exe) { throw "no program was installed" }
+          "program: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
+          "in the Start menu: $(@(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter InterviewWhisperer*.lnk).Count)"
+          "running after the install: $(@(Get-Process InterviewWhisperer -ErrorAction SilentlyContinue).Count)"
+      - name: Remove it
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          winget uninstall QuietIntelligence.InterviewWhisperer --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "uninstall gave $LASTEXITCODE" }
+          "PASSED: installed from the catalog, checked and removed"
