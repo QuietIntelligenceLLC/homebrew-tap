@@ -30,7 +30,7 @@ after that. The three files of the entry are in [`winget/`](winget). Rather an i
 To remove it:
 
 ```sh
-winget uninstall QuietIntelligence.InterviewWhisperer
+winget uninstall QuietIntelligence.InterviewWhisperer -s winget
 ```
 
 ## No install at all

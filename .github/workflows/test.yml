@@ -146,6 +146,6 @@ jobs:
         shell: pwsh
         timeout-minutes: 4
         run: |
-          winget uninstall QuietIntelligence.InterviewWhisperer --disable-interactivity
+          winget uninstall QuietIntelligence.InterviewWhisperer -s winget --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw "uninstall gave $LASTEXITCODE" }
           "PASSED: installed from the catalog, checked and removed"
