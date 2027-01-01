@@ -1,6 +1,6 @@
 cask "interviewwhisperer" do
-  version "1.0.76"
-  sha256 "32592c7b85efa19821250e234659f2811577995e9a10395b774d1ce562f5dba8"
+  version "1.0.77"
+  sha256 "76d38841bde5e3e1af63689e73653e9951dcd351b9b074c681150ade564bf0b4"
 
   url "https://github.com/QuietIntelligenceLLC/iw-downloads/releases/download/v#{version}/InterviewWhisperer-#{version}-arm64.dmg"
   name "InterviewWhisperer"

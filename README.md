@@ -9,7 +9,7 @@ Teams call and writes an answer from your own resume on your screen. The free tr
 brew install --cask quietintelligencellc/tap/interviewwhisperer
 ```
 
-Homebrew downloads version 1.0.76 from [our releases](https://github.com/QuietIntelligenceLLC/iw-downloads/releases), compares its SHA-256, and puts the app into
+Homebrew downloads version 1.0.77 from [our releases](https://github.com/QuietIntelligenceLLC/iw-downloads/releases), compares its SHA-256, and puts the app into
 Applications. The app is signed and notarized by Apple. It updates itself after that.
 
 To remove it, with its settings:
